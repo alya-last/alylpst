@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { aiCagir, aiJson, AiHata, S, veriBlok, type AiArac, type AiMesaj } from '@/lib/ai'
+import { aiCagir, AI_MODEL_YONETIM, aiJson, AiHata, S, veriBlok, type AiArac, type AiMesaj } from '@/lib/ai'
 import { ARACLAR, araciCalistir, hamMi, bugunISO, SIRKET_KURALLARI, type Konusma } from '@/lib/ai-admin'
 
 /* ───────────────────────── Güncel mevzuat bilgi tabanı ───────────────────────── */
@@ -105,7 +105,7 @@ export async function muhAraci(sb: SupabaseClient, ad: string, a: Record<string,
       if (D.test(a.bit || '')) q = q.lte('tarih', a.bit)
       const { data, error } = await q; if (error) throw new Error(error.message)
       const r = data || []
-      return JSON.stringify({ adet: r.length, kesildi: r.length >= (hamMi() ? 5000 : 200), toplam: topla(r, 'toplam'), ara_toplam: topla(r, 'ara_toplam'), kdv_tutari: topla(r, 'kdv_tutari'), odenen: topla(r, 'odenen_tutar'), not: 'Toplamlar yalnızca döndürülen kayıtları kapsar; farklı para birimleri karışık olabilir.', satirlar: hamMi() ? r : r.slice(0, 20) }).slice(0, hamMi() ? 5e7 : 7000)
+      return JSON.stringify({ adet: r.length, kesildi: r.length >= (hamMi() ? 5000 : 200), toplam: topla(r, 'toplam'), ara_toplam: topla(r, 'ara_toplam'), kdv_tutari: topla(r, 'kdv_tutari'), odenen: topla(r, 'odenen_tutar'), not: 'Toplamlar yalnızca döndürülen kayıtları kapsar; farklı para birimleri karışık olabilir.', satirlar: hamMi() ? r : r.slice(0, 60) }).slice(0, hamMi() ? 5e7 : 16000)
     }
     if (ad === 'islem_ara') {
       let q = sb.from('v_islemler_liste').select('tip,kategori,tutar,aciklama,tarih,odeme_yontemi,cari_ad,kasa_ad').order('tarih', { ascending: false }).limit(hamMi() ? 5000 : 200)
@@ -116,7 +116,7 @@ export async function muhAraci(sb: SupabaseClient, ad: string, a: Record<string,
       if (D.test(a.bit || '')) q = q.lte('tarih', a.bit)
       const { data, error } = await q; if (error) throw new Error(error.message)
       const r = data || []
-      return JSON.stringify({ adet: r.length, kesildi: r.length >= (hamMi() ? 5000 : 200), gelir_toplam: topla(r.filter((x: any) => x.tip === 'gelir'), 'tutar'), gider_toplam: topla(r.filter((x: any) => x.tip === 'gider'), 'tutar'), not: 'Virman/fatura kapama gibi özel kategoriler dahil olabilir.', satirlar: hamMi() ? r : r.slice(0, 25) }).slice(0, hamMi() ? 5e7 : 7000)
+      return JSON.stringify({ adet: r.length, kesildi: r.length >= (hamMi() ? 5000 : 200), gelir_toplam: topla(r.filter((x: any) => x.tip === 'gelir'), 'tutar'), gider_toplam: topla(r.filter((x: any) => x.tip === 'gider'), 'tutar'), not: 'Virman/fatura kapama gibi özel kategoriler dahil olabilir.', satirlar: hamMi() ? r : r.slice(0, 80) }).slice(0, hamMi() ? 5e7 : 16000)
     }
     if (MUH_ARAC_ADLARI.has(ad)) return await araciCalistir(sb, ad, a)
     return 'Bilinmeyen araç'
@@ -167,11 +167,14 @@ ${kb.metin || '(bilgi tabanı boş)'}${kb.uyarilar.length ? `\n\nBİLGİ TABANI 
     ...gecmis.map(m => ({ role: m.role, content: m.content }) as AiMesaj),
   ]
   const kullanilan: string[] = []
-  for (let tur = 0; tur < 7; tur++) {
-    const m = await aiCagir({ messages: msgs, tools: MUH_ARACLAR, maxTokens: 1500, temperature: 0.2, timeoutMs: 60000 })
+  const t0 = Date.now() // Vercel maxDuration 90 sn: süre biterken yeni tur başlatma
+  for (let tur = 0; tur < 12; tur++) {
+    const kalan = 84000 - (Date.now() - t0)
+    if (kalan < 12000) break
+    const m = await aiCagir({ messages: msgs, tools: MUH_ARACLAR, maxTokens: 3000, temperature: 0.2, timeoutMs: Math.min(60000, kalan - 2000), model: AI_MODEL_YONETIM() })
     if (m.tool_calls?.length) {
       msgs.push({ role: 'assistant', content: m.content, tool_calls: m.tool_calls })
-      for (const c of m.tool_calls.slice(0, 6)) {
+      for (const c of m.tool_calls.slice(0, 8)) {
         let args: Record<string, any> = {}
         try { args = JSON.parse(c.function.arguments || '{}') } catch { /* boş */ }
         kullanilan.push(c.function.name)
