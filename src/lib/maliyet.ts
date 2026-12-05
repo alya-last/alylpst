@@ -1,5 +1,5 @@
 // Ürün maliyet hesabı — tek yerde. Panel sayfası ve yapay zekâ aynı fonksiyonu kullanır.
-// Formül özeti (Excel "ÜRÜN MALİYET 2026 Ocak–Eylül" ile birebir uyumlu):
+// Formül özeti (Excel "ÜRÜN MALİYET 2026 Ocak–Eylül" (eski sürüm, *_eski tablolar) ve 2027 maliyet dosyası (yeni sürüm, Ekim 2026+) ile birebir uyumlu):
 //   hammadde = Σ (parça gramı × hammadde TL/kg ÷ 1000) + ek
 //   baskı    = Σ katsayı × makine saat ücreti ÷ (3600 ÷ çevrim sn) ÷ kalıp göz
 //   maliyet  = hammadde + baskı + koli + etiket
