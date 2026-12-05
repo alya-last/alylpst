@@ -21,10 +21,24 @@ const nrm = (v: string) => String(v || '').toLocaleLowerCase('tr').normalize('NF
 
 // Şablondaki satır sırası (anahtar sözcük → sıra). Listede olmayan kalemler tutara göre sona eklenir.
 const MASRAF_SIRA = ['kira', 'elektrik', 'aidat', 'personel', 'yemek', 'isletme gider', 'is guvenligi', 'isyeri hekim', 'forklif', 'gumruk', 's.m.m|^smm', 'akaryakit', 'nakliye giderleri$', 'nakliye giderleri-bursa|bursa', 'konaklama', 'haberlesme', 'm.tasitlar|arac muayene', 'tamir bakim giderleri', 'kalip tamir', 'makina|makine', 'arac tamir', 'iski|su giderleri', 'kargo', 'kirtasiye', 'fuar', 'market', 'banka', 'genel uretim', 'insaat', 'numune', 'rotasyon satis', 'pazarlama', 'gkkp', 'stopaj', 'sgk']
-const URETIM_SIRA = ['moblen', 'boya', 'poset', 'koli', 'rotasyon ham', 'etiket', 'granur', 'kristal']
+const URETIM_SIRA = ['moblen', '^kullanilan ham madde', 'rotasyon ham', 'kristal', 'granur', 'boya', 'poset', 'koli', 'etiket']
 const sirala = (liste: GTKalem[], sira: string[]) => {
   const rank = (k: GTKalem) => { const a = nrm(k.ad); const i = sira.findIndex(p => new RegExp(p).test(a)); return i < 0 ? 999 : i }
   return [...liste].sort((a, b) => rank(a) - rank(b) || b.tutar - a.tutar)
+}
+
+
+/** Yıllık tabloda kullanılan malzeme satırı adını türüne indirger. */
+const malzemeAdi = (ad: string) => {
+  const a = nrm(ad)
+  if (/moblen/.test(a)) return 'KULLANILAN MOBLEN'
+  if (/rotasyon ham/.test(a)) return 'ROTASYON HAM MADDE'
+  if (/ham madde/.test(a)) return 'KULLANILAN HAM MADDE'
+  if (/kr.?s.?tal/.test(a)) return 'KULLANILAN KRİSTAL'
+  if (/gran/.test(a)) return 'KULLANILAN GRANÜR'
+  if (/boya/.test(a)) return 'KULLANILAN BOYA'
+  if (/kol[ıi]/.test(a)) return 'KULLANILAN KOLİ'
+  return ad.replace(/\s*\([^)]*\)\s*$/, '').trim()
 }
 
 export function ayParse(ay: string): { yil: number; ay: number } | null {
@@ -54,7 +68,10 @@ export async function gelirTablosuVeri(sb: SupabaseClient, yil: number, ay: numb
     if (OZEL.test(kat) || !t) continue
     if (x.tip === 'gelir' && kat === 'Ürün Satışı' && !/^\[Aylık tablo\]/.test(String(x.aciklama || '')) && aktarimAy.has(String(x.tarih || '').slice(0, 7))) continue
     // "[Aylık tablo] Ocak 2026 - KİRA GİDERLERİ" biçimindeki aktarım kayıtları kalem adıyla, diğerleri kategori adıyla gösterilir
-    const aktarim = /^\[Aylık tablo\][^-]*-\s*(.+)$/.exec(String(x.aciklama || '')), ad0 = (aktarim ? aktarim[1] : kat).trim(), ad = donem && x.tip === 'gider' && kat === 'Kullanılan Malzeme' ? ad0.replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+-\s+.*$/, m => m).trim() : ad0
+    // Düzeltme notları ("… || DÜZELTİLDİ 05.12.2026: …") satır adına girmez
+    const aktarim = /^\[Aylık tablo\][^-]*-\s*(.+)$/.exec(String(x.aciklama || '')), ad0 = (aktarim ? aktarim[1] : kat).replace(/\s*\|\|.*$/, '').trim()
+    // Yıllık/dönemlik tabloda malzeme ve rotasyon prim satırları türüne göre tek satırda toplanır (aylık satır adları kg×fiyat içerir)
+    const ad = !donem ? ad0 : x.tip === 'gider' && kat === 'Kullanılan Malzeme' ? malzemeAdi(ad0) : x.tip === 'gider' && /rotasyon satis prim/.test(nrm(ad0)) ? 'ROTASYON SATIŞ PRİM' : ad0
     kayit++
     if (x.tip === 'gelir') { if (kat === 'Ürün Satışı') ekle(satislar, aktarim ? ad : 'ÜRÜN SATIŞLARI', t); else ekle(diger, ad, t) }
     else if (x.tip === 'gider') { if (kat === 'Kullanılan Malzeme' || /\[Üretim\]/.test(String(x.aciklama || ''))) ekle(uretim, ad, t); else ekle(masraflar, ad, t) }
