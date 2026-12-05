@@ -4,7 +4,7 @@
 // Ortam değişkenleri:
 //   OPENAI_API_KEY   (zorunlu)
 //   OPENAI_MODEL     (opsiyonel, varsayılan gpt-4.1) — metin/görsel/araç çağrısı için
-//   OPENAI_MODEL_YONETIM (opsiyonel) — yalnızca muhasebe AI ve yönetici asistanı için model
+//   OPENAI_MODEL_YONETIM (opsiyonel) — yalnızca muhasebe AI ve yönetici asistanı için model; 'claude-...' ile başlarsa Anthropic API kullanılır (ANTHROPIC_API_KEY gerekir)
 //   OPENAI_REASONING_EFFORT (opsiyonel, varsayılan low) — yalnızca akıl yürütme modelleri (gpt-5+/o-serisi) için
 //   OPENAI_BASE_URL  (opsiyonel, varsayılan https://api.openai.com/v1)
 
@@ -57,6 +57,7 @@ export async function aiCagir(o: CagriSecenek): Promise<{ content: string | null
 }
 
 async function aiCagirTek(o: CagriSecenek) {
+  { const m = o.model || AI_MODEL(); if (/^claude-/i.test(m)) { const { claudeCagirTek } = await import('@/lib/ai-claude'); try { return await claudeCagirTek({ ...o, model: m }) } catch (e: any) { throw e instanceof AiHata ? e : new AiHata(e?.message || 'AI isteği başarısız oldu.', e?.durum ?? 502) } } }
   const key = process.env.OPENAI_API_KEY
   if (!key) throw new AiHata('AI özelliği yapılandırılmamış (OPENAI_API_KEY tanımlı değil).', 503)
   const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
