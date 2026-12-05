@@ -697,7 +697,7 @@ async function gramajListe(sb: SupabaseClient, _mekan: Mekan): Promise<Sonuc> {
   const yok = satir.filter(x => x[3] === 'TANIMSIZ')
   const sayfalar: Sayfa[] = [
     { ad: 'Ürün Gramajları', sutunlar: ['Ürün Kodu', 'Ürün', 'Litre', 'Toplam Gramaj (gr/adet)', 'Parça Kırılımı (gr)'], satirlar: satir },
-    { ad: 'Not', sutunlar: ['Not'], satirlar: [['Kaynak: panel maliyet tablosu (Excel ÜRÜN MALİYET 2026 Ocak–Eylül). Gramaj = parçaların toplamı. Efes gövdeleri (şişirme) hazır/fason parçadır, hammadde olarak düşülmez. İç mekan ürünleridir; dış mekan (ALYG) gramajı bu listede yok.']] },
+    { ad: 'Not', sutunlar: ['Not'], satirlar: [['Kaynak: panel maliyet tablosu (güncel sürüm: 2027 maliyet dosyası, Ekim 2026'dan itibaren geçerli; Ocak–Eylül 2026 eski sürümü maliyet_*_eski tablolarında saklıdır). Gramaj = parçaların toplamı. Efes gövdeleri (şişirme) hazır/fason parçadır, hammadde olarak düşülmez. İç mekan ürünleridir; dış mekan (ALYG) gramajı bu listede yok.']] },
   ]
   const govde = [`ÜRÜN GRAMAJLARI (${bugunISO()}) — ${satir.length} ürün${yok.length ? `, ${yok.length} tanesinde gramaj tanımsız` : ''}`, '', 'Toplam gramaj (gr/adet) ve parça kırılımı (gövde, tabak, kapak, ayak…) Excel dosyasındadır. Kaynak: panel maliyet tablosu; iç mekan ürünleridir, dış mekan (ALYG) gramajı bu listede yok.']
   return bitir(sb, 'Ürün gramajları', sayfalar, govde, ['rapor_gramaj'])

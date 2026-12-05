@@ -8,12 +8,26 @@ const nrm = (v: unknown) => String(v ?? '').toLocaleLowerCase('tr').normalize('N
 const r2 = (x: number) => Math.round(x * 100) / 100
 const r4 = (x: number) => Math.round(x * 10000) / 10000
 
-async function yukle(sb: SupabaseClient) {
+// İki sürüm: 'yeni' = 2027 maliyet dosyası (Ekim 2026'dan itibaren geçerli, canlı tablolar); 'eski' = Ocak–Eylül 2026 Excel hesabı (salt okunur *_eski tablolar).
+export const MALIYET_GECIS = '2026-10'
+type Surum = 'yeni' | 'eski'
+const SURUM_ACIKLAMA: Record<Surum, string> = { yeni: 'YENİ sürüm (2027 maliyet dosyası; Ekim 2026 ve sonrası için geçerli)', eski: 'ESKİ sürüm (Ocak–Eylül 2026 Excel hesabı; geçmiş aylar için)' }
+/** surum açıkça verilirse o; yoksa tarih (YYYY-MM veya YYYY-MM-DD) Ekim 2026'dan önceyse eski; hiçbiri yoksa yeni. */
+function surumSec(a: Record<string, any>): Surum {
+  const s = nrm(a.surum)
+  if (s === 'eski' || s === 'yeni') return s
+  const t = String(a.tarih ?? '').trim().match(/^(\d{4})-(\d{2})/)
+  if (t) return `${t[1]}-${t[2]}` < MALIYET_GECIS ? 'eski' : 'yeni'
+  return 'yeni'
+}
+
+async function yukle(sb: SupabaseClient, surum: Surum = 'yeni') {
+  const e = surum === 'eski' ? '_eski' : ''
   const [u, h, m, a] = await Promise.all([
-    sb.from('maliyet_urun').select('*').eq('aktif', true).order('sira').limit(500),
-    sb.from('maliyet_hammadde').select('*').limit(100),
-    sb.from('maliyet_makine').select('*').limit(50),
-    sb.from('maliyet_ayar').select('*').eq('id', 1).maybeSingle(),
+    sb.from('maliyet_urun' + e).select('*').eq('aktif', true).order('sira').limit(500),
+    sb.from('maliyet_hammadde' + e).select('*').limit(100),
+    sb.from('maliyet_makine' + e).select('*').limit(50),
+    sb.from('maliyet_ayar' + e).select('*').eq('id', 1).maybeSingle(),
   ])
   for (const r of [u, h, m, a]) if (r.error) throw new Error(r.error.message)
   if (!a.data) throw new Error('Maliyet ayarı bulunamadı veya bu kullanıcının maliyet yetkisi yok')
@@ -28,12 +42,13 @@ const ozet = (u: MUrun, s: ReturnType<typeof hesapla>) => ({
 
 /** maliyet_hesapla: ürün adı/kodu + isteğe bağlı senaryo (kur, hammadde fiyatı, gram, genel gider, liste fiyatı). */
 export async function maliyetHesapla(sb: SupabaseClient, a: Record<string, any>): Promise<unknown> {
-  const { urunler, hms, mks, ay } = await yukle(sb)
+  const surum = surumSec(a)
+  const { urunler, hms, mks, ay } = await yukle(sb, surum)
   const ar = nrm(a.urun)
   if (!ar) throw new Error('urun boş')
   const terimler = ar.split(/\s+/).filter(Boolean)
   const bulunan = urunler.filter(u => { const m = nrm(`${u.kod} ${u.ad} ${u.litre || ''} ${u.seri || ''}`); return terimler.every(t => m.includes(t)) })
-  if (!bulunan.length) return { sonuc: 'Maliyet tablosunda eşleşen ürün yok', not: 'Maliyet tablosunda Kordon/Güveç dahil tüm ürünler var (Excel 2026 Ocak–Eylül maliyet dosyasına göre). Ürün adı/kodunu farklı yazarak dene.' }
+  if (!bulunan.length) return { sonuc: 'Maliyet tablosunda eşleşen ürün yok', not: `Maliyet tablosunda (${surum === 'eski' ? 'eski sürüm: Ocak–Eylül 2026' : 'yeni sürüm: Ekim 2026 ve sonrası'}) Kordon/Güveç/Cornet/Efes dahil tüm ürünler var. Ürün adı/kodunu farklı yazarak dene.` }
   const secilen = bulunan.slice(0, 6)
 
   // Senaryo: geçici değişiklikler (kaydedilmez)
@@ -67,6 +82,7 @@ export async function maliyetHesapla(sb: SupabaseClient, a: Record<string, any>)
     }
   })
   return {
+    surum: SURUM_ACIKLAMA[surum],
     ayar: { kur_usd: ay.kur_usd, eur_parite: ay.eur_parite, genel_gider_pct: ay.genel_gider_pct, kdv_dahil: ay.kdv_dahil },
     formul: 'maliyet = hammadde (gram × TL/kg ÷ 1000) + baskı (makine saat ücreti × çevrim ÷ 3600 ÷ göz) + koli + etiket; toplam = maliyet × (1 + genel gider %); USD = toplam ÷ kur. kâr % = (liste − USD maliyet) ÷ USD maliyet; marj % = (liste − maliyet) ÷ liste.',
     eslesen_urun_sayisi: bulunan.length,
@@ -77,7 +93,8 @@ export async function maliyetHesapla(sb: SupabaseClient, a: Record<string, any>)
 
 /** maliyet_liste: tüm ürünlerin maliyet/kâr tablosu (sıralı). */
 export async function maliyetListe(sb: SupabaseClient, a: Record<string, any>): Promise<unknown> {
-  const { urunler, hms, mks, ay } = await yukle(sb)
+  const surum = surumSec(a)
+  const { urunler, hms, mks, ay } = await yukle(sb, surum)
   const ar = nrm(a.arama)
   let satir = urunler.filter(u => !ar || ar.split(/\s+/).every(t => nrm(`${u.kod} ${u.ad}`).includes(t))).map(u => ozet(u, hesapla(u, ay, hms, mks)))
   const sirala = a.siralama === 'maliyet' ? 'maliyet_usd' : a.siralama === 'marj_artan' ? 'marj_yuzde' : 'kar_yuzde'
@@ -85,6 +102,7 @@ export async function maliyetListe(sb: SupabaseClient, a: Record<string, any>): 
   satir = satir.sort((x: any, y: any) => ((x[sirala] ?? -1e9) - (y[sirala] ?? -1e9)) * yon)
   const kl = satir.filter(s => s.kar_yuzde !== null)
   return {
+    surum: SURUM_ACIKLAMA[surum],
     ayar: { kur_usd: ay.kur_usd, genel_gider_pct: ay.genel_gider_pct, kdv_dahil: ay.kdv_dahil },
     urun_sayisi: satir.length,
     ortalama_kar_yuzde: kl.length ? r2(kl.reduce((t, s) => t + (s.kar_yuzde as number), 0) / kl.length) : null,
