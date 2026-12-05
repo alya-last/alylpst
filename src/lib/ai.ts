@@ -4,10 +4,14 @@
 // Ortam değişkenleri:
 //   OPENAI_API_KEY   (zorunlu)
 //   OPENAI_MODEL     (opsiyonel, varsayılan gpt-4.1) — metin/görsel/araç çağrısı için
+//   OPENAI_MODEL_YONETIM (opsiyonel) — yalnızca muhasebe AI ve yönetici asistanı için model
+//   OPENAI_REASONING_EFFORT (opsiyonel, varsayılan low) — yalnızca akıl yürütme modelleri (gpt-5+/o-serisi) için
 //   OPENAI_BASE_URL  (opsiyonel, varsayılan https://api.openai.com/v1)
 
 export const aiAktif = () => !!process.env.OPENAI_API_KEY
 export const AI_MODEL = () => process.env.OPENAI_MODEL || 'gpt-4.1'
+// Yönetici/muhasebe asistanları (çok adımlı araç kullanımı) için ayrı, daha güçlü model; tanımsızsa AI_MODEL. Herkese açık site sohbeti etkilenmez.
+export const AI_MODEL_YONETIM = () => process.env.OPENAI_MODEL_YONETIM || AI_MODEL()
 
 export class AiHata extends Error {
   constructor(message: string, public durum = 502) { super(message) }
@@ -34,6 +38,10 @@ type CagriSecenek = {
 }
 
 const YEDEK_MODEL = 'gpt-4.1'
+// gpt-5 ve sonrası ile o-serisi "akıl yürütme" modelleridir: temperature kabul etmezler, reasoning_effort alırlar,
+// ve max_completion_tokens düşünme jetonlarını da kapsar (bu yüzden bütçe büyütülür). gpt-4.x ve *-chat-latest klasik modeldir.
+export const akilYurutmeMi = (model: string) => /^(gpt-([5-9]|\d{2,})|o\d)/i.test(model) && !/chat-latest/i.test(model)
+const EFFORT = new Set(['minimal', 'low', 'medium', 'high'])
 export async function aiCagir(o: CagriSecenek): Promise<{ content: string | null; tool_calls?: AiAracCagrisi[]; refusal?: string | null }> {
   try {
     return await aiCagirTek(o)
@@ -53,12 +61,15 @@ async function aiCagirTek(o: CagriSecenek) {
   if (!key) throw new AiHata('AI özelliği yapılandırılmamış (OPENAI_API_KEY tanımlı değil).', 503)
   const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
 
+  const model = o.model || AI_MODEL()
+  const akil = akilYurutmeMi(model)
   const body: Record<string, unknown> = {
-    model: o.model || AI_MODEL(),
+    model,
     messages: o.messages,
-    max_completion_tokens: o.maxTokens ?? 900,
+    max_completion_tokens: akil ? Math.min(Math.max((o.maxTokens ?? 900) * 3, 3000), 16000) : (o.maxTokens ?? 900),
   }
-  if (o.temperature !== undefined) body.temperature = o.temperature
+  if (akil) { const e = (process.env.OPENAI_REASONING_EFFORT || 'low').toLowerCase(); body.reasoning_effort = EFFORT.has(e) ? e : 'low' }
+  else if (o.temperature !== undefined) body.temperature = o.temperature
   if (o.tools?.length) { body.tools = o.tools; body.tool_choice = 'auto' }
   if (o.json) body.response_format = { type: 'json_schema', json_schema: { name: o.json.name, strict: true, schema: o.json.schema } }
 
