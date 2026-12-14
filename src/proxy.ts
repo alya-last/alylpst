@@ -63,6 +63,11 @@ function dilYonlendirme(request: NextRequest): NextResponse | null {
   return yanit
 }
 
+// Admin oturumu hareketsizlik süresi: son etkinlikten bu kadar saniye sonra otomatik çıkış yapılır (1 gün).
+const HAREKETSIZLIK_SN = 24 * 60 * 60
+const HAREKET_CEREZ = 'adm_son'
+const HAREKET_YAZMA_ARALIK_SN = 5 * 60 // çerezi her istekte değil, en çok 5 dakikada bir yenile
+
 export async function proxy(request: NextRequest) {
   const dilYanit = dilYonlendirme(request)
   if (dilYanit) return dilYanit
@@ -91,6 +96,25 @@ export async function proxy(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   const path = request.nextUrl.pathname
+  const simdi = Math.floor(Date.now() / 1000)
+  const sonHareket = parseInt(request.cookies.get(HAREKET_CEREZ)?.value || '', 10)
+
+  // Oturum yoksa eski hareket çerezi kalmasın (yoksa yeni girişte eski zamana göre hemen çıkış yapılırdı).
+  if (!user) {
+    if (request.cookies.get(HAREKET_CEREZ)) response.cookies.delete(HAREKET_CEREZ)
+  } else if (Number.isFinite(sonHareket) && simdi - sonHareket > HAREKETSIZLIK_SN) {
+    // 1 günden uzun süredir hareketsiz: oturumu kapat, giriş sayfasına yönlendir (API isteğiyse 401 döndür).
+    await supabase.auth.signOut()
+    const yanit = path.startsWith('/api/')
+      ? NextResponse.json({ error: 'Oturum hareketsizlik nedeniyle kapatıldı. Lütfen tekrar giriş yapın.' }, { status: 401 })
+      : NextResponse.redirect(new URL('/admin/login?zaman_asimi=1', request.url))
+    response.cookies.getAll().forEach(c => yanit.cookies.set(c))
+    yanit.cookies.delete(HAREKET_CEREZ)
+    return yanit
+  } else if (!Number.isFinite(sonHareket) || simdi - sonHareket > HAREKET_YAZMA_ARALIK_SN) {
+    response.cookies.set(HAREKET_CEREZ, String(simdi), { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 })
+  }
+
   const isProtected = path.startsWith('/admin/dashboard')
   const isLogin = path === '/admin/login'
 

@@ -11,10 +11,12 @@ export default function AdminLoginPage() {
   const [resetMsg, setResetMsg] = useState('')
   const [mfaFaktor, setMfaFaktor] = useState<string | null>(null)   // doğrulanmış TOTP faktörü varsa kod adımı
   const [kod, setKod] = useState('')
+  const [zamanAsimi, setZamanAsimi] = useState(false)
 
   // Şifre adımı geçilmiş ama kod girilmemiş oturum (ör. proxy /admin/login'e yönlendirdi): doğrudan kod adımını göster
   useEffect(() => {
-    (async () => {
+    if (new URLSearchParams(window.location.search).get('zaman_asimi')) setZamanAsimi(true)
+    ;(async () => {
       const sb = createClient()
       const { data: { user } } = await sb.auth.getUser()
       const f = user?.factors?.find(x => x.status === 'verified' && x.factor_type === 'totp')
@@ -72,6 +74,7 @@ export default function AdminLoginPage() {
           <form onSubmit={kodDogrula} className="adm-card" style={{ padding:28 }}>
             <p style={{ fontSize:13, color:'var(--adm-tx2, var(--adm-tx3))', marginBottom:16, lineHeight:1.6 }}>İki adımlı doğrulama: telefonunuzdaki doğrulayıcı uygulamada görünen <b>6 haneli kodu</b> girin.</p>
             <input className="adm-inp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus placeholder="123456" value={kod} onChange={e=>setKod(e.target.value.replace(/\D/g,''))} style={{ letterSpacing:8, textAlign:'center', fontSize:20, marginBottom:14 }} />
+            {zamanAsimi && !err && <p style={{ color:'var(--adm-tx3)', fontSize:12.5, marginBottom:14, textAlign:'center' }}>1 gün hareketsiz kaldığın için oturumun kapatıldı. Lütfen tekrar giriş yap.</p>}
             {err && <p style={{ color:'var(--adm-red)', fontSize:12.5, marginBottom:14, textAlign:'center' }}>{err}</p>}
             <div style={{ display:'flex', gap:8 }}>
               <button type="button" className="adm-btn-ghost" style={{ flex:1, justifyContent:'center' }} onClick={vazgec}>Vazgeç</button>
