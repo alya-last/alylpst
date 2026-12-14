@@ -74,7 +74,6 @@ export default function AdminLoginPage() {
           <form onSubmit={kodDogrula} className="adm-card" style={{ padding:28 }}>
             <p style={{ fontSize:13, color:'var(--adm-tx2, var(--adm-tx3))', marginBottom:16, lineHeight:1.6 }}>İki adımlı doğrulama: telefonunuzdaki doğrulayıcı uygulamada görünen <b>6 haneli kodu</b> girin.</p>
             <input className="adm-inp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus placeholder="123456" value={kod} onChange={e=>setKod(e.target.value.replace(/\D/g,''))} style={{ letterSpacing:8, textAlign:'center', fontSize:20, marginBottom:14 }} />
-            {zamanAsimi && !err && <p style={{ color:'var(--adm-tx3)', fontSize:12.5, marginBottom:14, textAlign:'center' }}>1 gün hareketsiz kaldığın için oturumun kapatıldı. Lütfen tekrar giriş yap.</p>}
             {err && <p style={{ color:'var(--adm-red)', fontSize:12.5, marginBottom:14, textAlign:'center' }}>{err}</p>}
             <div style={{ display:'flex', gap:8 }}>
               <button type="button" className="adm-btn-ghost" style={{ flex:1, justifyContent:'center' }} onClick={vazgec}>Vazgeç</button>
@@ -94,6 +93,7 @@ export default function AdminLoginPage() {
             <div style={{ textAlign:'right', marginBottom:16 }}>
               <button type="button" onClick={()=>{setResetMode(true);setErr('');setResetMsg('')}} style={{background:'none',border:'none',cursor:'pointer',fontSize:11.5,color:'var(--adm-tx3)',textDecoration:'underline'}}>Şifremi unuttum</button>
             </div>
+            {zamanAsimi && !err && <p style={{ color:'var(--adm-tx3)', fontSize:12.5, marginBottom:14, textAlign:'center' }}>1 gün hareketsiz kaldığın için oturumun kapatıldı. Lütfen tekrar giriş yap.</p>}
             {err && <p style={{ color:'var(--adm-red)', fontSize:12.5, marginBottom:14, textAlign:'center' }}>{err}</p>}
             <button type="submit" className="adm-btn" disabled={loading} style={{ width:'100%', justifyContent:'center', padding:'10px 0' }}>
               {loading ? 'Giriş yapılıyor...' : 'Giriş Yap'}
